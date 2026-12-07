@@ -31,7 +31,8 @@ final class Packager
         'jhsc2_document'      => 'J2',
     ];
 
-    public function __construct(private string $passphrase)
+    /** $prefix is the package filename prefix: "NHD" (new hire) / "SCU" (cert update). */
+    public function __construct(private string $passphrase, private string $prefix = 'NHD')
     {
     }
 
@@ -53,7 +54,7 @@ final class Packager
         }
 
         $person = self::personName($data);
-        $stem   = "NHD - {$person}";
+        $stem   = "{$this->prefix} - {$person}";
 
         // Archive layout (HR filing convention):
         //   <Name>.pdf                         — the details form
@@ -63,7 +64,8 @@ final class Packager
         $members = [];
         $members[] = ['name' => "{$person}.pdf", 'src' => $pdfPath];
         foreach ($files as $key => $f) {
-            $code = self::DOC_CODES[$key]
+            $code = $f['code']
+                ?? self::DOC_CODES[$key]
                 ?? ($key === 'permit_document'
                     ? (($data['permit_type'] ?? '') === 'study' ? 'SP' : 'WP')
                     : strtoupper(substr($this->slug($f['label']), 0, 2)));
