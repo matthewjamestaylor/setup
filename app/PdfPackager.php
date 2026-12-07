@@ -18,7 +18,8 @@ namespace Legends;
  */
 final class PdfPackager
 {
-    public function __construct(private string $passphrase, private array $toolsCfg = [])
+    /** $prefix is the package filename prefix: "NHD" (new hire) / "SCU" (cert update). */
+    public function __construct(private string $passphrase, private array $toolsCfg = [], private string $prefix = 'NHD')
     {
     }
 
@@ -75,7 +76,7 @@ final class PdfPackager
             throw new \RuntimeException("Merged PDF has {$got} pages, expected {$expected} — a document would be lost.");
         }
 
-        $outPath  = "{$workDir}/NHD - {$person}.pdf";
+        $outPath  = "{$workDir}/{$this->prefix} - {$person}.pdf";
         $passArg  = escapeshellarg($this->passphrase);
         if ($qpdf !== null) {
             $this->run(
@@ -101,7 +102,7 @@ final class PdfPackager
 
         return [
             'path'      => $outPath,
-            'filename'  => "NHD - {$person}.pdf",
+            'filename'  => "{$this->prefix} - {$person}.pdf",
             'method'    => $method,
             'encrypted' => true,
         ];
@@ -116,7 +117,8 @@ final class PdfPackager
         }
         [$w, $h] = $info;
 
-        $code = Packager::DOC_CODES[$key]
+        $code = $f['code']
+            ?? Packager::DOC_CODES[$key]
             ?? ($key === 'permit_document'
                 ? ((($data['permit_type'] ?? '') === 'study') ? 'SP' : 'WP')
                 : 'DOC');

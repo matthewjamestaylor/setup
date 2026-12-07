@@ -31,8 +31,13 @@ final class Mailer
      * Returns a human-readable note when the message was NOT actually emailed
      * (test mode with no test recipient), so the UI can say so instead of
      * looking like a normal send — otherwise null.
+     *
+     * $opts customises the wording per form:
+     *   subject – full subject line (default "New Hire Setup Package - <name>")
+     *   title   – heading in the body (default "New Hire Submission")
+     *   intro   – first line of the body
      */
-    public function send(array $package, array $data, array $meta, bool $isTest = false, array $extras = []): ?string
+    public function send(array $package, array $data, array $meta, bool $isTest = false, array $extras = [], array $opts = []): ?string
     {
         $transport = strtolower((string) ($this->mailCfg['transport'] ?? 'smtp'));
         $note = null;
@@ -109,10 +114,11 @@ final class Mailer
 
             $employee = trim(($data['first_name'] ?? '') . ' ' . ($data['last_name'] ?? '')) ?: 'New Hire';
 
-            $mail->Subject = ($isTest ? "[TEST] " : "") . "New Hire Setup Package - {$employee}";
+            $subject = (string) ($opts['subject'] ?? "New Hire Setup Package - {$employee}");
+            $mail->Subject = ($isTest ? '[TEST] ' : '') . $subject;
             $mail->isHTML(true);
-            $mail->Body    = $this->htmlBody($employee, $data, $meta, $package);
-            $mail->AltBody = $this->textBody($employee, $data, $meta, $package);
+            $mail->Body    = $this->htmlBody($employee, $data, $meta, $package, $extras !== [], $opts);
+            $mail->AltBody = $this->textBody($employee, $data, $meta, $package, $extras !== [], $opts);
 
             if (!is_file($package['path'])) {
                 throw new \RuntimeException('Encrypted package is missing.');
@@ -156,13 +162,20 @@ final class Mailer
         return $note;
     }
 
-    private function htmlBody(string $employee, array $data, array $meta, array $package): string
+    private function htmlBody(string $employee, array $data, array $meta, array $package, bool $hasExtras, array $opts): string
     {
         $e = fn($s) => Support::e((string) $s);
-        $contact = FieldMap::CONTACT_METHODS[$data['preferred_contact'] ?? ''] ?? '—';
+        $title = (string) ($opts['title'] ?? 'New Hire Submission');
+        $intro = (string) ($opts['intro'] ?? 'A new hire has securely submitted their onboarding information.');
+        $contactLine = isset($data['preferred_contact'])
+            ? (FieldMap::CONTACT_METHODS[$data['preferred_contact'] ?? ''] ?? '—')
+            : '';
+        $contact = trim($contactLine
+            . (!empty($data['primary_email']) ? ($contactLine !== '' ? ' · ' : '') . $data['primary_email'] : '')
+            . (!empty($data['mobile_phone']) ? ' · ' . $data['mobile_phone'] : ''), ' ·');
         $rows = [
             ['Employee', $employee],
-            ['Preferred contact', $contact . (!empty($data['primary_email']) ? ' · ' . $data['primary_email'] : '') . (!empty($data['mobile_phone']) ? ' · ' . $data['mobile_phone'] : '')],
+            ['Contact', $contact !== '' ? $contact : '—'],
             ['Submitted', (string) ($meta['timestamp'] ?? '')],
             ['Reference', (string) ($meta['reference'] ?? '')],
         ];
@@ -172,8 +185,8 @@ final class Mailer
                 . '<td style="padding:4px 0;color:#111;font-weight:600;">' . $e($v) . '</td></tr>';
         }
         return '<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;color:#111;line-height:1.5;max-width:600px;">'
-            . '<p style="font-size:18px;font-weight:700;margin:0 0 4px;">Legends Global — New Hire Submission</p>'
-            . '<p style="margin:0 0 16px;color:#555;">A new hire has securely submitted their onboarding information.</p>'
+            . '<p style="font-size:18px;font-weight:700;margin:0 0 4px;">Legends Global — ' . $e($title) . '</p>'
+            . '<p style="margin:0 0 16px;color:#555;">' . $e($intro) . '</p>'
             . '<table style="border-collapse:collapse;font-size:14px;">' . $tr . '</table>'
             . '<div style="margin:18px 0;padding:12px 14px;background:#f4f6f8;border:1px solid #e2e6ea;border-radius:6px;">'
             . '<strong>🔒 The full submission is in the encrypted attachment.</strong><br>'
@@ -182,7 +195,8 @@ final class Mailer
             . '</div>'
             . (str_starts_with((string) $package['method'], 'pdf')
                 ? '<p style="font-size:13px;color:#555;">The PDF opens in any viewer (Adobe, Edge, Preview) — enter the passphrase when prompted. '
-                    . 'It contains the details form followed by every submitted document; the headshot is also attached separately as an image.</p>'
+                    . 'It contains the details form followed by every submitted document'
+                    . ($hasExtras ? '; the headshot is also attached separately as an image.' : '.') . '</p>'
                 : ($package['method'] === 'zip-aes256'
                     ? '<div style="margin:0 0 18px;padding:12px 14px;background:#fdf6e3;border:1px solid #f0e2b6;border-radius:6px;font-size:13px;">'
                         . '<strong>Windows users:</strong> Windows\' built-in ZIP extractor cannot open AES-encrypted archives '
@@ -197,13 +211,17 @@ final class Mailer
             . '</div>';
     }
 
-    private function textBody(string $employee, array $data, array $meta, array $package): string
+    private function textBody(string $employee, array $data, array $meta, array $package, bool $hasExtras, array $opts): string
     {
-        $contact = FieldMap::CONTACT_METHODS[$data['preferred_contact'] ?? ''] ?? '-';
+        $title = (string) ($opts['title'] ?? 'New Hire Submission');
+        $intro = (string) ($opts['intro'] ?? 'A new hire has securely submitted their onboarding information.');
+        $contact = isset($data['preferred_contact'])
+            ? (FieldMap::CONTACT_METHODS[$data['preferred_contact'] ?? ''] ?? '-')
+            : '-';
         $l = [];
-        $l[] = 'LEGENDS GLOBAL — New Hire Submission';
+        $l[] = 'LEGENDS GLOBAL — ' . $title;
         $l[] = '';
-        $l[] = 'A new hire has securely submitted their onboarding information.';
+        $l[] = $intro;
         $l[] = '';
         $l[] = 'Employee : ' . $employee;
         $l[] = 'Contact  : ' . $contact . (!empty($data['primary_email']) ? ' / ' . $data['primary_email'] : '');
@@ -217,8 +235,12 @@ final class Mailer
         if (str_starts_with((string) $package['method'], 'pdf')) {
             $l[] = 'The PDF opens in any viewer (Adobe, Edge, Preview) — enter the';
             $l[] = 'passphrase when prompted. It contains the details form followed';
-            $l[] = 'by every submitted document; the headshot is also attached';
-            $l[] = 'separately as an image.';
+            if ($hasExtras) {
+                $l[] = 'by every submitted document; the headshot is also attached';
+                $l[] = 'separately as an image.';
+            } else {
+                $l[] = 'by every submitted document.';
+            }
         } else {
             $l[] = 'WINDOWS USERS: Windows\' built-in ZIP extractor cannot open';
             $l[] = 'AES-encrypted archives (it fails with error 0x80004005).';

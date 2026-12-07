@@ -87,6 +87,8 @@ if ($transport === 'smtp') {
     check('mail.log_dir writable', is_writable((string) cfg('mail.log_dir', sys_get_temp_dir())) || @mkdir((string) cfg('mail.log_dir'), 0700, true), (string) cfg('mail.log_dir'));
 }
 check('HR recipient set', (string) cfg('hr.email', '') !== '', '(configured)');
+check('Certs recipient', (string) cfg('certs.recipient', 'rchr@legendsglobal.com') !== '',
+    'certification updates → ' . ((string) cfg('certs.recipient', '') !== '' ? '(configured)' : 'default rchr@legendsglobal.com'), true);
 
 $tsEnabled = (bool) cfg('turnstile.enabled', false);
 check('Turnstile keys', !$tsEnabled || ((string) cfg('turnstile.site_key', '') !== '' && (string) cfg('turnstile.secret', '') !== ''),
@@ -109,6 +111,7 @@ if ($cli && $gateKey !== '') {
 // is owner-only: CLI, or web gated by the derived access key above.)
 if ($pass !== '') {
     $out .= "Test-mode link:     index.php?test=" . Support::testToken() . "\n";
+    $out .= "Certs test link:    certs.php?test=" . Support::testToken() . "\n";
     $out .= "                    (shows the TEST MODE bar + Fill-test-data button; submissions are\n";
     $out .= "                    marked [TEST] and routed to mail.test_recipient, never HR)\n";
 }

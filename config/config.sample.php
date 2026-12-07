@@ -37,6 +37,14 @@ return [
         'name'  => env('HR_NAME', 'Human Resources'),
     ],
 
+    // ----- Staff certification form (public/certs.php) ----------------------
+    // Where certification-update packages are emailed. Leave blank to fall
+    // back to hr.email above.
+    'certs' => [
+        'recipient'      => env('CERTS_RECIPIENT', 'rchr@legendsglobal.com'),
+        'recipient_name' => env('CERTS_RECIPIENT_NAME', 'Human Resources'),
+    ],
+
     // ----- Outbound SMTP (Namecheap Private Email / cPanel mail) ------------
     // Namecheap Private Email:  host mail.privateemail.com, port 465 (ssl)
     //                           or 587 (tls). Username is the full address.
